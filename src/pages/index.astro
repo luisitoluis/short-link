@@ -1,0 +1,965 @@
+---
+import Layout from '../layouts/Layout.astro';
+import links from '../data/links.json';
+import { specialLandings } from '../lib/links';
+
+const sortedLinks = [...links].sort((a, b) => a.slug.localeCompare(b.slug));
+
+/** x of each of the 7 sparkline bars (one per day). Hover is delegated, see the script. */
+const SPARK_BARS = [0, 1, 2, 3, 4, 5, 6].map((i) => i * 10 + 2);
+
+const prettyUrl = (url: string) => {
+	try {
+		const u = new URL(url);
+		return u.hostname.replace(/^www\./, '') + (u.pathname !== '/' ? u.pathname : '');
+	} catch {
+		return url;
+	}
+};
+
+const sections = [
+	{
+		id: 'special',
+		title: 'Landings especiales',
+		items: specialLandings.map(({ slug, label, created }) => ({ slug, target: label, created })),
+	},
+	{
+		id: 'links',
+		title: 'Enlaces cortos',
+		items: sortedLinks.map(({ slug, url, created }) => ({ slug, target: prettyUrl(url), created })),
+	},
+];
+---
+
+<Layout preloadPixel>
+	<link slot="head" rel="preload" href="/api/stats" as="fetch" crossorigin />
+	<main>
+		<!-- Icons shared by every card: each one is a <use> instead of ~250 bytes of inline SVG. -->
+		<svg class="sprite" width="0" height="0" aria-hidden="true">
+			<symbol id="i-copy" viewBox="0 0 24 24" fill="none">
+				<rect x="9" y="9" width="11" height="11" rx="2.5" stroke="currentColor" stroke-width="2" />
+				<path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+			</symbol>
+			<symbol id="i-check" viewBox="0 0 24 24" fill="none">
+				<path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+			</symbol>
+		</svg>
+		<template id="spark-template">
+			<svg>
+				{SPARK_BARS.map((x) => <rect class="spark-bar" x={x} y="24" width="6" height="2" rx="1.5" />)}
+			</svg>
+		</template>
+		<header>
+			<h1><img src="/favicon.svg" width="56" height="56" alt="" />midu.link</h1>
+			<p class="byline">
+				<span aria-live="polite" aria-atomic="true">
+					<span id="count">{links.length + specialLandings.length}</span> <span id="unit">enlaces</span>
+				</span> de <a href="https://midu.dev" target="_blank" rel="noopener noreferrer">
+					midudev
+					<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+						<path d="M4 12 12 4M4 4h8v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+				</a>
+			</p>
+		</header>
+
+		<div class="toolbar">
+			<div class="search-wrapper">
+				<svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+					<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" />
+					<path d="m20 20-3-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+				</svg>
+				<input
+					id="search"
+					type="search"
+					aria-label="Buscar enlace"
+					placeholder="Buscar nombre o destino"
+					autocomplete="off"
+					spellcheck="false"
+					autofocus
+				/>
+				<kbd class="kbd">/</kbd>
+			</div>
+
+			<div class="sort" role="group" aria-label="Ordenar enlaces">
+				<button type="button" class="sort-btn is-active" data-sort="alpha" aria-pressed="true">
+					A–Z
+				</button>
+				<button type="button" class="sort-btn" data-sort="clicks" aria-pressed="false">
+					Clics
+				</button>
+				<button type="button" class="sort-btn" data-sort="created" aria-pressed="false">
+					Recientes
+				</button>
+			</div>
+		</div>
+
+		{sections.map(({ id, title, items }) => (
+			<section id={`${id}-section`} aria-labelledby={`${id}-heading`}>
+				<div class="section-header">
+					<h2 id={`${id}-heading`}>{title}</h2>
+					<span>Clics en 7 días</span>
+				</div>
+				<div class="links" id={`${id}-list`}>
+					{items.map(({ slug, target, created }) => (
+						<div
+							class="link-card"
+							data-slug={slug}
+							data-created={created ?? '1970-01-01'}
+							data-week="0"
+						>
+							<a
+								href={`/${slug}`}
+								class="link-main"
+								title={target}
+								target="_blank"
+								rel={id === 'special' ? 'noopener noreferrer' : 'nofollow noopener noreferrer'}
+							>
+								<span class="slug">{slug}</span>
+								<span class="target-url">{target}</span>
+							</a>
+
+							<a
+								href={`/stats/${slug}`}
+								class="analytics"
+								aria-label={`Ver analíticas de midu.link/${slug}`}
+								data-analytics={slug}
+							>
+								<svg class="spark" viewBox="0 0 70 28" width="70" height="28" aria-hidden="true" preserveAspectRatio="none"></svg>
+								<span class="stat-value" data-week>—</span>
+							</a>
+
+							<button class="copy" type="button" data-slug={slug} aria-label={`Copiar midu.link/${slug}`}>
+								<svg class="icon-copy" width="17" height="17" aria-hidden="true"><use href="#i-copy" /></svg>
+								<svg class="icon-check" width="17" height="17" aria-hidden="true"><use href="#i-check" /></svg>
+							</button>
+						</div>
+					))}
+				</div>
+			</section>
+		))}
+
+		<p id="no-results" class="no-results" hidden>
+			No se encontraron enlaces para <span id="query-echo"></span>
+		</p>
+
+		<footer>
+			<a href="https://github.com/midudev/midu.link" target="_blank" rel="noopener noreferrer">
+				Código abierto en GitHub
+			</a>
+		</footer>
+	</main>
+</Layout>
+
+<script>
+	import { $, $$ } from '../lib/dom';
+
+	const search = $<HTMLInputElement>('#search')!;
+	const list = $<HTMLElement>('#links-list')!;
+	const linksSection = $<HTMLElement>('#links-section')!;
+	const specialSection = $<HTMLElement>('#special-section')!;
+	const specialList = $<HTMLElement>('#special-list')!;
+	const count = $<HTMLElement>('#count')!;
+	const unit = $<HTMLElement>('#unit')!;
+	const noResults = $<HTMLElement>('#no-results')!;
+	const queryEcho = $<HTMLElement>('#query-echo')!;
+	const sortGroup = $<HTMLElement>('.sort')!;
+	const cards = $$<HTMLElement>('.link-card');
+	const searchIndex = cards.map((card) => ({
+		card,
+		slug: card.dataset.slug!.toLowerCase(),
+		target: $<HTMLAnchorElement>('.link-main', card)!.title.toLowerCase(),
+		special: specialList.contains(card),
+	}));
+
+	type SortMode = 'alpha' | 'clicks' | 'created';
+	const SORT_KEY = 'midu.link.sort';
+	const validSort = (v: string | null): v is SortMode =>
+		v === 'alpha' || v === 'clicks' || v === 'created';
+
+	const runFilter = () => {
+		const query = search.value.trim().toLowerCase();
+		let visible = 0;
+		let visibleSpecial = 0;
+
+		for (const { card, slug, target, special } of searchIndex) {
+			const hidden = query !== '' && !slug.includes(query) && !target.includes(query);
+			if (card.hidden !== hidden) card.hidden = hidden;
+			if (!hidden) {
+				visible++;
+				if (special) visibleSpecial++;
+			}
+		}
+
+		specialSection.hidden = visibleSpecial === 0;
+		linksSection.hidden = visible === visibleSpecial;
+		count.textContent = String(visible);
+		unit.textContent = visible === 1 ? 'enlace' : 'enlaces';
+		queryEcho.textContent = query ? `"${query}"` : '';
+		noResults.hidden = visible > 0;
+	};
+
+	const sortContainer = (container: HTMLElement, mode: SortMode) => {
+		const items = $$<HTMLElement>('.link-card', container);
+		items.sort((a, b) => {
+			if (mode === 'clicks') {
+				const wa = Number(a.dataset.week) || 0;
+				const wb = Number(b.dataset.week) || 0;
+				if (wb !== wa) return wb - wa;
+				return a.dataset.slug!.localeCompare(b.dataset.slug!);
+			}
+			if (mode === 'created') {
+				const ca = a.dataset.created ?? '';
+				const cb = b.dataset.created ?? '';
+				if (cb !== ca) return cb.localeCompare(ca); // newest first
+				return a.dataset.slug!.localeCompare(b.dataset.slug!);
+			}
+			// alpha
+			return a.dataset.slug!.localeCompare(b.dataset.slug!);
+		});
+
+		// The static list is already alphabetical on the first visit.
+		if (items.every((card, i) => card === container.children[i])) return;
+		const frag = document.createDocumentFragment();
+		for (const card of items) frag.appendChild(card);
+		container.appendChild(frag);
+	};
+
+	const applySort = (mode: SortMode) => {
+		sortContainer(specialList, mode);
+		sortContainer(list, mode);
+	};
+
+	const setSort = (mode: SortMode, { persist = true } = {}) => {
+		for (const btn of $$<HTMLButtonElement>('.sort-btn', sortGroup)) {
+			const active = btn.dataset.sort === mode;
+			btn.classList.toggle('is-active', active);
+			btn.setAttribute('aria-pressed', String(active));
+		}
+		if (persist) {
+			try {
+				localStorage.setItem(SORT_KEY, mode);
+			} catch {
+				/* ignore */
+			}
+			const url = new URL(location.href);
+			if (mode === 'alpha') url.searchParams.delete('sort');
+			else url.searchParams.set('sort', mode);
+			history.replaceState(null, '', url);
+		}
+		applySort(mode);
+	};
+
+	sortGroup.addEventListener('click', (e) => {
+		const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.sort-btn');
+		if (!btn?.dataset.sort || !validSort(btn.dataset.sort)) return;
+		setSort(btn.dataset.sort);
+	});
+
+	search.addEventListener('input', runFilter);
+
+	// Prefill from ?q= (enables Google's sitelinks search box → this page)
+	const params = new URLSearchParams(location.search);
+	const initialQuery = params.get('q');
+	if (initialQuery) {
+		search.value = initialQuery;
+	}
+
+	// Sort: URL > localStorage > alpha
+	const initialSort: SortMode = validSort(params.get('sort'))
+		? (params.get('sort') as SortMode)
+		: validSort(localStorage.getItem(SORT_KEY))
+			? (localStorage.getItem(SORT_KEY) as SortMode)
+			: 'alpha';
+	setSort(initialSort, { persist: false });
+	if (search.value) runFilter();
+
+	// Keyboard: "/" focuses search, Escape clears it
+	document.addEventListener('keydown', (e) => {
+		if (e.key === '/' && document.activeElement !== search) {
+			e.preventDefault();
+			search.focus();
+			search.select();
+		}
+		if (e.key === 'Escape' && document.activeElement === search) {
+			search.value = '';
+			search.dispatchEvent(new Event('input'));
+			search.blur();
+		}
+	});
+
+	// Copy midu.link/<slug> to clipboard
+	let resetTimer: ReturnType<typeof setTimeout>;
+	document.addEventListener('click', async (e) => {
+		const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.copy');
+		if (!btn) return;
+		e.preventDefault();
+
+		const shortUrl = `${location.origin}/${btn.dataset.slug}`;
+		try {
+			await navigator.clipboard.writeText(shortUrl);
+		} catch {
+			return;
+		}
+
+		for (const el of $$('.copy.copied')) el.classList.remove('copied');
+		clearTimeout(resetTimer);
+		btn.classList.add('copied');
+		resetTimer = setTimeout(() => btn.classList.remove('copied'), 1400);
+	});
+
+	// ---------- Analytics sparklines ----------
+	type DayCount = { day: string; count: number };
+	type SlugStats = { days: DayCount[]; today: number; week: number };
+
+	const SPARK_H = 28;
+	const BAR_MIN = 2;
+	const BAR_MAX = 26;
+
+	const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+	const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+	function formatCount(n: number): string {
+		if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+		if (n >= 10_000) return `${Math.round(n / 1000)}k`;
+		if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+		return String(n);
+	}
+
+	function formatDayLabel(iso: string): string {
+		const d = new Date(`${iso}T12:00:00Z`);
+		if (Number.isNaN(d.getTime())) return iso;
+		return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+	}
+
+	// Shared floating tooltip for spark bars
+	const tip = document.createElement('div');
+	tip.className = 'spark-tooltip';
+	tip.hidden = true;
+	document.body.appendChild(tip);
+
+	let tipHide: ReturnType<typeof setTimeout> | undefined;
+
+	const tipCount = document.createElement('strong');
+	const tipUnit = document.createTextNode('');
+	const tipDay = document.createElement('span');
+	tip.append(tipCount, tipUnit, tipDay);
+
+	function showTip(r: { left: number; top: number; width: number }, count: number, label: string) {
+		clearTimeout(tipHide);
+		tipCount.textContent = formatCount(count);
+		tipUnit.data = count === 1 ? ' click' : ' clicks';
+		tipDay.textContent = label;
+		tip.hidden = false;
+		const tw = tip.offsetWidth;
+		const th = tip.offsetHeight;
+		let left = r.left + r.width / 2 - tw / 2;
+		left = Math.max(8, Math.min(left, window.innerWidth - tw - 8));
+		const top = r.top - th - 8 + scrollY;
+		tip.style.left = `${left}px`;
+		tip.style.top = `${top}px`;
+	}
+
+	function hideTip() {
+		tipHide = setTimeout(() => {
+			tip.hidden = true;
+		}, 40);
+	}
+
+	/** Shared by deferred rendering and the delegated hover handler. */
+	const sparkStats = new WeakMap<SVGSVGElement, SlugStats>();
+	let hoverBar: Element | null = null;
+
+	function clearHover() {
+		hoverBar?.classList.remove('is-hover');
+		hoverBar = null;
+		hideTip();
+	}
+
+	// One delegated handler per list instead of two listeners on each of the
+	// ~1.5k bars: the hovered day comes from the pointer's x within the spark.
+	function onSparkPointer(e: PointerEvent) {
+		const spark = (e.target as Element).closest<SVGSVGElement>('.spark');
+		const stats = spark && sparkStats.get(spark);
+		if (!spark || !stats) {
+			if (hoverBar) clearHover();
+			return;
+		}
+
+		const r = spark.getBoundingClientRect();
+		const col = r.width / stats.days.length;
+		const i = Math.min(stats.days.length - 1, Math.max(0, Math.floor((e.clientX - r.left) / col)));
+		const bar = spark.children[i];
+		if (!bar || bar === hoverBar) return;
+
+		hoverBar?.classList.remove('is-hover');
+		hoverBar = bar;
+		bar.classList.add('is-hover');
+
+		const day = stats.days[i]!;
+		const isToday = i === stats.days.length - 1;
+		showTip(
+			{ left: r.left + i * col, top: r.top, width: col },
+			day.count,
+			`${formatDayLabel(day.day)}${isToday ? ' · hoy' : ''}`,
+		);
+	}
+
+	for (const container of [specialList, list]) {
+		container.addEventListener('pointerover', onSparkPointer);
+		container.addEventListener('pointermove', onSparkPointer);
+		container.addEventListener('pointerout', (e) => {
+			if (hoverBar && !hoverBar.parentNode!.contains(e.relatedTarget as Node | null)) clearHover();
+		});
+	}
+
+	const sparkTemplate = $<HTMLTemplateElement>('#spark-template')!.content.querySelector('svg')!;
+
+	function paintSpark(spark: SVGSVGElement) {
+		const stats = sparkStats.get(spark)!;
+		const counts = stats.days.map((d) => d.count);
+		const max = Math.max(...counts, 1);
+
+		const bars = Array.from(sparkTemplate.children, (rect, i) => {
+			const bar = rect.cloneNode() as SVGRectElement;
+			const value = counts[i] ?? 0;
+			const h = value === 0 ? BAR_MIN : Math.max(BAR_MIN, Math.round((value / max) * BAR_MAX));
+			bar.setAttribute('y', String(SPARK_H - h));
+			bar.setAttribute('height', String(h));
+			bar.classList.toggle('is-today', i === counts.length - 1);
+			bar.classList.toggle('has-clicks', value > 0);
+			return bar;
+		});
+		spark.append(...bars);
+	}
+
+	// Hidden sparks stay empty on small screens. Observe once, including after a resize.
+	function onSparkVisible(entries: IntersectionObserverEntry[], observer: IntersectionObserver) {
+		for (const entry of entries) {
+			if (!entry.isIntersecting) continue;
+			observer.unobserve(entry.target);
+			paintSpark(entry.target as SVGSVGElement);
+		}
+	}
+
+	const observer = typeof IntersectionObserver === 'undefined'
+		? null
+		: new IntersectionObserver(onSparkVisible, { rootMargin: '300px 0px' });
+
+	async function loadStats() {
+		try {
+			const res = await fetch('/api/stats');
+			if (!res.ok) return;
+			const data = (await res.json()) as Record<string, SlugStats>;
+
+			for (const card of cards) {
+				const slug = card.dataset.slug!;
+				const panel = $<HTMLElement>('[data-analytics]', card);
+				if (!panel) continue;
+				const stats = data[slug] ?? {
+					days: Array.from({ length: 7 }, (_, i) => ({ day: String(i), count: 0 })),
+					today: 0,
+					week: 0,
+				};
+				card.dataset.week = String(stats.week);
+				const weekEl = $('[data-week]', panel);
+				if (weekEl) weekEl.textContent = formatCount(stats.week);
+				panel.classList.add('is-loaded');
+
+				const spark = $<SVGSVGElement>('.spark', panel);
+				if (spark) {
+					sparkStats.set(spark, stats);
+					if (observer) observer.observe(spark);
+					else paintSpark(spark);
+				}
+			}
+
+			// Re-apply when sorting by clicks so numbers land in the right order
+			const active = $<HTMLButtonElement>('.sort-btn.is-active', sortGroup);
+			if (active?.dataset.sort === 'clicks') applySort('clicks');
+		} catch {
+			// Stats are progressive enhancement — ignore failures.
+		}
+	}
+
+	loadStats();
+</script>
+
+<!-- Global on purpose: these styles only ship with this page, and scoping would
+     stamp a data-astro-cid attribute on every element of every card. -->
+<style is:global>
+	body {
+		background: var(--bg);
+	}
+
+	main {
+		--secondary: #a3a1aa;
+		--rule: #232226;
+		--action: 2.75rem;
+		max-width: 1000px;
+		margin: 0 auto;
+		padding: 3.75rem 1.5rem 3rem;
+	}
+
+	.sprite {
+		position: absolute;
+		overflow: hidden;
+	}
+
+	header, .section-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	header {
+		margin-bottom: 2.5rem;
+	}
+
+	h1 {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		font-family: var(--pixel);
+		font-size: clamp(2.5rem, 6vw, 3.5rem);
+		font-weight: 400;
+		line-height: 1;
+	}
+
+	h1 img {
+		width: 1.1em;
+		height: 1.1em;
+		margin-left: -0.07em;
+	}
+
+	.byline {
+		font-size: 0.82rem;
+		color: var(--secondary);
+	}
+
+	.byline a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.15rem;
+		color: var(--text);
+		text-decoration: none;
+	}
+
+	.byline a:hover, .byline svg {
+		color: var(--accent);
+	}
+
+	/* Search and sorting share one baseline, including while scrolling. */
+	.toolbar {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		display: flex;
+		gap: 1.5rem;
+		background: var(--bg);
+		border-bottom: 1px solid #343339;
+	}
+
+	.search-wrapper {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		position: relative;
+		color: var(--secondary);
+	}
+
+	.search-icon {
+		flex-shrink: 0;
+		width: 1.2rem;
+		height: 1.2rem;
+	}
+
+	.search-wrapper:focus-within .search-icon {
+		color: var(--accent);
+	}
+
+	#search {
+		flex: 1;
+		min-width: 0;
+		padding: 1rem 0;
+		background: transparent;
+		border: none;
+		color: var(--text);
+		font: inherit;
+		font-size: 1rem;
+		outline: none;
+		caret-color: var(--accent);
+	}
+
+	#search::placeholder {
+		color: #8d8a95;
+	}
+
+	.kbd {
+		color: var(--secondary);
+		font: 0.8rem var(--mono);
+	}
+
+	.search-wrapper:focus-within .kbd {
+		visibility: hidden;
+	}
+
+	.sort {
+		display: flex;
+		gap: 1.6rem;
+	}
+
+	.sort-btn {
+		position: relative;
+		min-height: 44px;
+		border: none;
+		background: none;
+		color: var(--secondary);
+		font: 500 0.85rem var(--mono);
+		cursor: pointer;
+		transition: color 0.15s;
+	}
+
+	.sort-btn:hover {
+		color: var(--text);
+	}
+
+	.sort-btn.is-active {
+		color: var(--accent);
+	}
+
+	.sort-btn.is-active::after, .search-wrapper:focus-within::after {
+		content: '';
+		position: absolute;
+		bottom: -1px;
+		left: 0;
+		right: 0;
+		height: 2px;
+		background: var(--accent);
+	}
+
+	.search-wrapper:focus-within::after {
+		height: 1px;
+		background: #7763ac;
+	}
+
+	a:focus-visible, button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+
+	.section-header {
+		margin: 2.25rem 0 0.5rem;
+		padding-right: calc(var(--action) + 1.25rem);
+		color: var(--secondary);
+		font-size: 0.74rem;
+	}
+
+	h2 {
+		font-family: var(--pixel);
+		font-size: 1.12rem;
+		font-weight: 400;
+		color: #b69bff;
+	}
+
+	.link-card {
+		display: flex;
+		align-items: stretch;
+		content-visibility: auto;
+		contain-intrinsic-size: auto 52px;
+		border-bottom: 1px solid var(--rule);
+		scroll-margin-top: 4rem;
+	}
+
+	.link-card[hidden] {
+		display: none;
+	}
+
+	.link-main {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		grid-template-columns: minmax(12.5rem, 27%) minmax(0, 1fr);
+		align-items: center;
+		gap: 1rem;
+		padding: 1rem 1.75rem 1rem 0;
+		text-decoration: none;
+		color: inherit;
+	}
+
+	.slug {
+		font-size: 0.96rem;
+		font-weight: 600;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+		transition: color 0.15s;
+	}
+
+	.slug::before {
+		content: '/';
+		color: var(--accent);
+		font-weight: 400;
+	}
+
+	.link-main:hover .slug, .analytics:hover, .copy:hover {
+		color: #c4b5fd;
+	}
+
+	.target-url {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--secondary);
+		font-size: 0.85rem;
+		line-height: 1.45;
+	}
+
+	#special-list .target-url {
+		font: 0.9rem/1.45 system-ui, sans-serif;
+		white-space: normal;
+		text-wrap: balance;
+	}
+
+	.link-main:hover .target-url {
+		color: var(--text);
+	}
+
+	.analytics {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding-right: 1.25rem;
+		opacity: 0.5;
+		transition: opacity 0.2s, color 0.15s;
+		text-decoration: none;
+		color: inherit;
+	}
+
+	.analytics.is-loaded {
+		opacity: 1;
+	}
+
+	.stat-value {
+		min-width: 4.5ch;
+		text-align: right;
+		font-size: 0.9rem;
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.spark {
+		display: block;
+		overflow: visible;
+		flex-shrink: 0;
+	}
+
+	.spark:empty {
+		background: radial-gradient(ellipse 3px 1px at 5px 25px, var(--dim) 90%, transparent) 0 0 / 10px 28px;
+	}
+
+	.spark-bar {
+		fill: var(--dim);
+		pointer-events: none;
+		transition: y 0.25s ease, height 0.25s ease, fill 0.15s;
+	}
+
+	.spark-bar.has-clicks {
+		fill: color-mix(in srgb, var(--accent) 55%, var(--dim));
+	}
+
+	.spark-bar.is-today {
+		fill: var(--accent);
+	}
+
+	.spark-bar.is-hover {
+		fill: #c4b5fd;
+	}
+
+	.copy {
+		width: var(--action);
+		min-height: 44px;
+		display: grid;
+		place-items: center;
+		border: none;
+		background: transparent;
+		color: #8d8a95;
+		cursor: pointer;
+		transition: color 0.15s;
+	}
+
+	.copy svg {
+		grid-area: 1 / 1;
+		transition: opacity 0.15s, transform 0.15s;
+	}
+
+	.copy .icon-check {
+		opacity: 0;
+		transform: scale(0.6);
+		color: var(--accent);
+	}
+
+	.copy.copied {
+		color: var(--accent);
+	}
+
+	.copy.copied .icon-copy {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+
+	.copy.copied .icon-check {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	/* ---------- Empty state + footer ---------- */
+	.no-results {
+		text-align: center;
+		color: var(--muted);
+		padding: 3rem 0;
+		font-size: 0.9rem;
+	}
+
+	.no-results span {
+		color: var(--text);
+	}
+
+	footer {
+		margin-top: 3rem;
+		text-align: center;
+	}
+
+	footer a {
+		color: var(--muted);
+		text-decoration: none;
+		font-size: 0.78rem;
+		transition: color 0.15s;
+	}
+
+	footer a:hover {
+		color: var(--text);
+	}
+
+	/* ---------- Responsive ---------- */
+	@media (max-width: 820px) {
+		.link-card {
+			contain-intrinsic-size: auto 66px;
+		}
+
+		.link-main {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.2rem;
+			padding: 0.8rem 1rem 0.8rem 0;
+		}
+	}
+
+	@media (max-width: 640px) {
+		main {
+			padding: 2rem 1.15rem;
+		}
+
+		header {
+			flex-direction: column;
+			align-items: start;
+			gap: 0.65rem;
+			margin-bottom: 1.5rem;
+		}
+
+		.byline {
+			font-size: 0.8rem;
+		}
+
+		.toolbar {
+			flex-direction: column;
+			gap: 0;
+		}
+
+		.sort {
+			justify-content: space-between;
+		}
+
+		.kbd {
+			display: none;
+		}
+
+		.section-header {
+			margin-top: 1.7rem;
+			padding-right: calc(var(--action) + 0.6rem);
+			font-size: 0.72rem;
+		}
+
+		h2 {
+			font-size: 1rem;
+		}
+
+		.link-card {
+			scroll-margin-top: 7rem;
+		}
+
+		.target-url {
+			font-size: 0.76rem;
+		}
+
+		.analytics {
+			gap: 0.5rem;
+			padding-right: 0.6rem;
+		}
+
+		#special-list .target-url {
+			font-size: 0.83rem;
+		}
+
+		.copy {
+			justify-items: end;
+			padding-right: 0.15rem;
+		}
+	}
+
+	@media (max-width: 420px) {
+		.section-header {
+			padding-right: 0;
+		}
+
+		.spark {
+			display: none;
+		}
+	}
+</style>
+
+<style is:global>
+	.spark-tooltip {
+		position: absolute;
+		z-index: 50;
+		pointer-events: none;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.1rem;
+		padding: 0.4rem 0.6rem;
+		border-radius: 8px;
+		background: #1a1a1a;
+		border: 1px solid #2e2e2e;
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+		color: #ededed;
+		font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.72rem;
+		line-height: 1.25;
+		white-space: nowrap;
+	}
+
+	.spark-tooltip strong {
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: #c4b5fd;
+	}
+
+	.spark-tooltip span {
+		color: #8a8a8a;
+	}
+
+	.spark-tooltip[hidden] {
+		display: none;
+	}
+</style>
